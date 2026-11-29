@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.1-macos.3 — 2026-11-29 — macOS Beta DMG
+
+- Publish an Apple Silicon/macOS 27+ Beta DMG with SHA-256 verification.
+- Rebuild from the fork's current source and use its own update/release endpoint.
+- Record the release version and source commit in the app's build manifest.
+- Retain the rounded icon and first-setup child-process/port-reuse fixes.
+- The app is ad-hoc signed and not notarized; Beta updates are installed manually.
+- Tagged application source and bundled notices/build recipes accompany the binary.
+- The previous macOS source preview remains available separately.
+
 ## v1.1.1-macos.2 — 2026-11-29 — Source preview
 
 Unofficial Apple Silicon adaptation based on upstream

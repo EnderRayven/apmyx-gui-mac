@@ -41,7 +41,7 @@ def main():
         '配置与会话位于 ~/Library/Application Support/apmyx，更新应用时请保留。\n'
         + ('本版本已完成 Apple 公证。\n' if profile else
            '本版本为本机临时签名，尚未完成 Developer ID 签名及 Apple 公证。\n'))
-    stem = 'apmyx-1.1.1-macos-arm64'
+    stem = 'apmyx-1.1.1-macos.3-arm64'
     dmg = output / (stem + '.dmg')
     archive = output / (stem + '.zip')
     run('hdiutil', 'create', '-ov', '-volname', 'apmyx', '-srcfolder', stage, '-format', 'UDZO', dmg)

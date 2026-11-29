@@ -102,7 +102,7 @@ DARK_STYLESHEET = f"""
     }}
 """
 
-VERSION = "1.1.1"
+VERSION = "1.1.1-macos.3"
 REPO_OWNER = "EnderRayven"
 REPO_NAME = "apmyx-gui-mac"
 RELEASES_URL = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases"

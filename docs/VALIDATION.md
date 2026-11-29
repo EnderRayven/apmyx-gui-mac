@@ -1,4 +1,4 @@
-# macOS source-preview validation
+# macOS Beta validation
 
 ## Tested environment
 
@@ -35,5 +35,7 @@ not compatibility of the App assembled with macOS 27 Homebrew binaries on macOS 
 - Complete Legacy/Wrapper v2 dependency bundling or end-to-end acceptance.
 - Approval to redistribute every binary downloaded by the optional local build.
 
-This release publishes source and build scripts. No personal logs, account
-configuration, guest session disk, generated app or downloaded guest package is committed.
+The Beta release includes a prebuilt DMG in addition to tagged source and build
+scripts. No personal logs, account configuration or authenticated session disk
+is included. Generated apps and guest packages remain excluded from Git history;
+the runtime's initial guest resources are inside the DMG only.

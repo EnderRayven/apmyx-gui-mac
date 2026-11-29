@@ -17,7 +17,7 @@ app = BUNDLE(coll, name='apmyx.app', icon=str(root / 'packaging/macos/apmyx.icns
              bundle_identifier='io.github.rwnk12.apmyx.mac',
              info_plist={
                  'CFBundleShortVersionString': '1.1.1',
-                 'CFBundleVersion': '1.1.1.2',
+                 'CFBundleVersion': '1.1.1.3',
                  'LSMinimumSystemVersion': '27.0',
                  'NSHighResolutionCapable': True,
                  'NSPrincipalClass': 'NSApplication',

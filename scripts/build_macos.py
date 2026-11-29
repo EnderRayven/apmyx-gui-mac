@@ -91,7 +91,12 @@ def main():
                          (ROOT / 'src/assets/Inter/Inter_Tight/OFL.txt', 'Inter-OFL.txt')):
         if source.exists():
             shutil.copy2(source, notices / name)
-    manifest = {'upstream_commit': '0303ee01727bb5e499b8a41b3dee996d2aada80c',
+    try:
+        source_commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        source_commit = None
+    manifest = {'version': '1.1.1-macos.3', 'source_commit': source_commit,
+                'upstream_commit': '0303ee01727bb5e499b8a41b3dee996d2aada80c',
                 'architecture': 'arm64', 'python': sys.version,
                 'build_macos': platform.mac_ver()[0],
                 'wrapper_sha256': hashlib.sha256(package.read_bytes()).hexdigest()}

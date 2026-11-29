@@ -4,9 +4,12 @@ This local arm64 build is based on rwnk-12/apmyx-gui commit
 0303ee01727bb5e499b8a41b3dee996d2aada80c (GPL-3.0).
 Upstream source: https://github.com/rwnk-12/apmyx-gui
 The modified application source and build scripts are published in this fork.
-The source-preview release does not attach App/DMG binaries, downloaded guest
-packages, Homebrew libraries or account/session data. The component list below
-describes what an optional local build collects, not binary release assets.
+The macOS Beta DMG includes the runtime components described below. The exact
+application sources are available at the matching release tag; native dependency
+versions, original hashes, available notices and Homebrew build recipes accompany
+the app under Contents/Resources. No personal configuration or authenticated
+guest session disk is included. The guest package contains its upstream initial
+disk image, which is copied to a private user directory on first setup.
 
 Included components retain their respective licenses:
 

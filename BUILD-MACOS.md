@@ -106,12 +106,13 @@ notary profile it produces local ad-hoc-signed deliverables instead.
 
 Release files:
 
-- `output/releases/apmyx-1.1.1-macos-arm64.dmg`
-- `output/releases/apmyx-1.1.1-macos-arm64.zip`
-- `output/releases/apmyx-1.1.1-macos-arm64-source.zip`
+- `output/releases/apmyx-1.1.1-macos.3-arm64.dmg`
+- `output/releases/apmyx-1.1.1-macos.3-arm64.zip`
+- `output/releases/apmyx-1.1.1-macos.3-arm64-source.zip`
 - `output/releases/SHA256SUMS.txt`
 
 Review `THIRD_PARTY_NOTICES.md` and prepare the corresponding sources and notices
 for the exact dependency versions before public redistribution.
-The public fork's source-preview release does not attach the locally generated
-binary deliverables or Wrapper guest packages.
+The macOS Beta release attaches the DMG and a SHA-256 file. The prior
+`v1.1.1-macos.2` release remains a source-only preview. The Beta is ad-hoc signed
+and unnotarized; it is not a stable or official upstream Mac distribution.

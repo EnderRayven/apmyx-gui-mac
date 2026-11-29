@@ -6,9 +6,15 @@
 保留原项目的 GUI 和下载后端，新增独立运行环境、App 内登录和 macOS 打包流程。
 原作者与上游贡献者的版权、署名及 GPL-3.0 许可证保持不变。
 
-> **当前发布范围：源码预览版。** 提供修改后的源码、依赖锁定文件、测试和构建脚本。
-> 暂未公开提供 DMG 或 App ZIP；本机测试构建尚未完成 Developer ID 签名和 Apple 公证，
-> 随包二进制组件的再分发要求仍需核对。本 fork 是非官方 Mac 适配版。
+> **当前版本：macOS Beta。** 提供源码、构建脚本和预编译 DMG。
+> Beta 使用临时签名，尚未完成 Developer ID 签名和 Apple 公证；仅面向 Apple Silicon、macOS 27+。
+> 本 fork 是非官方 Mac 适配版，完整功能矩阵和干净机器验收仍在进行。
+
+**[下载 Beta DMG](https://github.com/EnderRayven/apmyx-gui-mac/releases/tag/v1.1.1-macos.3)** ·
+[SHA-256 与版本说明](https://github.com/EnderRayven/apmyx-gui-mac/releases/tag/v1.1.1-macos.3)
+
+下载后将 `apmyx.app` 拖入 Applications。若 macOS 因未公证阻止启动，可在确认来源后按系统的
+“隐私与安全性”提示允许本次打开；无需关闭系统安全检查。
 
 ## 支持范围
 
@@ -29,7 +35,7 @@
 - 修复首次设置中的子进程回收关机误报，以及服务切换登录时的端口复用误判。
 - 收集 QEMU、FFmpeg 及其动态库，改为 App 内相对加载路径。
 - macOS 图标仅调整圆角与透明边缘，保留原标识、文字和配色。
-- 更新检查仅选择本 fork 的 macOS arm64 资源；暂未提供稳定版二进制更新。
+- 更新检查仅选择本 fork 的 macOS arm64 资源；Beta 请从 Releases 手动下载安装。
 
 原始功能介绍与使用说明见 [上游 README 存档](docs/UPSTREAM-README.md)。
 具体变更见 [CHANGELOG](CHANGELOG.md)。
