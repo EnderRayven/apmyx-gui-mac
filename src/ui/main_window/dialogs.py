@@ -559,7 +559,9 @@ class UpdateDialog(QDialog):
     def _on_downloaded(self, path):
         self.downloaded = path
         verified = "SHA-256 verified. " if self.release["asset"].get("sha256") else ""
-        self.status.setText(f"Saved to {path}. {verified}Close apmyx and extract it to update.")
+        instruction = ("Close apmyx, open the disk image and replace the app in Applications."
+                       if str(path).lower().endswith('.dmg') else "Close apmyx and extract it to update.")
+        self.status.setText(f"Saved to {path}. {verified}{instruction}")
         self.progress.hide()
         self.download_btn.setText("Show in Folder")
         self.download_btn.setEnabled(True)

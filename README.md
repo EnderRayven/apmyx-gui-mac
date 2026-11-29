@@ -1,178 +1,90 @@
-# apmyx
+# apmyx for macOS · Apple Silicon
 
-A GUI-based Apple Music downloader for Atmos, Lossless, and AAC formats (needs to be built from source for MacOS, Linux).
+**Unofficial macOS adaptation of [rwnk-12/apmyx-gui](https://github.com/rwnk-12/apmyx-gui).**
 
-**Get the latest Windows app from [releases](https://github.com/rwnk-12/apmyx-gui/releases)**. Please refer to the [Installation](https://github.com/rwnk-12/apmyx-gui?tab=readme-ov-file#installation) section before starting the GUI to avoid any errors.
+本 fork 为原版 apmyx 提供 Apple Silicon Mac App 构建与本地 Wrapper 集成。
+保留原项目的 GUI 和下载后端，新增独立运行环境、App 内登录和 macOS 打包流程。
+原作者与上游贡献者的版权、署名及 GPL-3.0 许可证保持不变。
 
-## About
+> **当前发布范围：源码预览版。** 提供修改后的源码、依赖锁定文件、测试和构建脚本。
+> 暂未公开提供 DMG 或 App ZIP；本机测试构建尚未完成 Developer ID 签名和 Apple 公证，
+> 随包二进制组件的再分发要求仍需核对。本 fork 是非官方 Mac 适配版。
 
-Easily download playlists, songs, albums, and artist discographies up to Lossless 24-bit/192kHz, and music videos up to 4K.
+## 支持范围
 
-- **ALAC, Atmos, AAC, and music videos** download through **Wrapper Lite**, the default wrapper. One launcher installs it. On Windows PCs where QEMU can't run, setup switches to Docker for you. Setup guide for [Windows](https://github.com/rwnk-12/apmyx-gui?tab=readme-ov-file#wrapper-installation-windows) / [MacOS](https://github.com/rwnk-12/apmyx-gui?tab=readme-ov-file#wrapper-installation-macos) / [Linux](https://github.com/rwnk-12/apmyx-gui?tab=readme-ov-file#wrapper-installation-linux).
-- **Wrapper v2 and Legacy Wrapper** are also supported if you run them yourself. See [Other Wrappers](https://github.com/rwnk-12/apmyx-gui?tab=readme-ov-file#other-wrappers).
-- A [media user token](https://github.com/rwnk-12/apmyx-gui?tab=readme-ov-file#getting-your-media-user-token) is optional. It is used as a lyrics fallback, and by the Legacy Wrapper for AAC LC and music videos.
+| 项目 | 当前范围 |
+| --- | --- |
+| 架构 | Apple Silicon / arm64；不提供 Intel 或 Universal 2 构建 |
+| 系统 | 当前本机构建验证于 macOS 27.0.1，App 最低版本设为 macOS 27；更早版本未验收 |
+| 默认引擎 | Wrapper Lite；本地或自行配置的远程服务 |
+| 运行环境 | 构建后随 App 包含 Python/Qt、bridge、FFmpeg/FFprobe、QEMU 和固定版本客体资源 |
+| 其他引擎 | 保留 Wrapper v2 / Legacy 接口；服务需自行配置，Legacy 部分功能需要 MP4Box / mp4decrypt |
+| 账号 | 使用者自行准备有效的 Apple Music 订阅并在本机登录 |
 
-> apmyx is not affiliated with Apple Inc. It is built on publicly available open-source projects.
+## 相对上游的主要改动
 
-## Features
+- 增加 arm64 `.app`、DMG、ZIP 构建脚本，以及嵌套组件签名和可选公证流程。
+- 将配置、日志和 Wrapper 会话移至用户目录，更新 App 时保留会话。
+- 打包独立 Wrapper helper，提供 App 内邮箱、密码及验证码提示。
+- 修复首次设置中的子进程回收关机误报，以及服务切换登录时的端口复用误判。
+- 收集 QEMU、FFmpeg 及其动态库，改为 App 内相对加载路径。
+- macOS 图标仅调整圆角与透明边缘，保留原标识、文字和配色。
+- 更新检查仅选择本 fork 的 macOS arm64 资源；暂未提供稳定版二进制更新。
 
-**Easy Search** - search songs and artists directly in the app.
+原始功能介绍与使用说明见 [上游 README 存档](docs/UPSTREAM-README.md)。
+具体变更见 [CHANGELOG](CHANGELOG.md)。
 
-<img width="1919" height="1021" alt="v1-main" src="https://github.com/user-attachments/assets/40cfb001-301a-412c-b3dd-c74ee0d7d099" />
+## 从源码构建
 
-**Quality Selection** - check available audio qualities before downloading.
+以下工具仅构建机器需要；完成构建后的 App 不要求使用者安装 Python、Go 或 Rust。
 
-<img width="1918" height="1021" alt="quality" src="https://github.com/user-attachments/assets/49b57177-2e3c-403a-80fa-4b97734a84f6" />
+```sh
+git clone --branch macos https://github.com/EnderRayven/apmyx-gui-mac.git
+cd apmyx-gui-mac
 
-**Artist Discography** - download a full discography with one click.
+xcode-select --install
+brew install python@3.12 go rust ffmpeg qemu
 
-<img width="1917" height="955" alt="artist_page" src="https://github.com/user-attachments/assets/ee4fad29-8d22-4777-aafc-8a5b464a30ef" />
-
-**Lyrics Sync** - sync your music library with lyrics in LRC or TTML, with line or word timing and optional translation and pronunciation lines.
-
-<img width="1912" height="984" alt="lyrics" src="https://github.com/user-attachments/assets/e00c230e-d2e3-46f3-8a39-743ce4f79a9e" />
-
-**Selective Downloads** - pick specific tracks, albums, or music videos.
-
-<img width="1919" height="946" alt="select" src="https://github.com/user-attachments/assets/87877732-7952-4e59-8ca4-a4121c91cf51" />
-
-**Wrapper Status** - the badge at the top shows which wrapper is connected. Start or stop Wrapper Lite from **Settings -> Wrapper**.
-
-## Requirements
-
-- An **active Apple Music subscription**
-- [FFmpeg](https://www.ffmpeg.org/download.html) - required for animated artwork and the ALAC integrity check
-- [mp4box](https://gpac.io/downloads/gpac-nightly-builds/) and [mp4decrypt](https://www.bento4.com/downloads/) - only needed for the Legacy Wrapper and some Wrapper v2 downloads
-
-Make sure these tools are added to your system PATH. Restart your computer after doing so.
-
-## Getting Your Media User Token
-
-### Method 1: Developer Tools
-
-1. Open [music.apple.com](https://music.apple.com) and log in.
-2. Open DevTools (`Ctrl+Shift+I` / `Cmd+Option+I`).
-3. Go to **Application -> Storage -> Cookies -> https://music.apple.com**.
-4. Find `media-user-token` and copy its value.
-
-### Method 2: Cookie Export Extension
-
-Install [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) (Chrome) or [Export Cookies](https://addons.mozilla.org/en-US/firefox/addon/export-cookies-txt/) (Firefox), export cookies from `music.apple.com`, and copy the value next to `media-user-token`.
-
-> **Note:** Paste the token exactly as-is with no leading or trailing spaces. Extra spaces will cause errors. You can also set it manually in `config.yaml`.
-
-## Installation
-
-1. Download the latest release from [Releases](https://github.com/rwnk-12/apmyx-gui/releases) and extract it.
-2. Install and sign in to Wrapper Lite once. See [Wrapper Installation (Windows)](https://github.com/rwnk-12/apmyx-gui?tab=readme-ov-file#wrapper-installation-windows).
-3. Run `apmyx.exe`. Wrapper Lite is selected by default at `http://127.0.0.1:12340`.
-4. Search for music or paste an Apple Music link, pick the quality, and download.
-
-## Wrapper Installation (Windows)
-
-Works on Windows 10 and 11 (x64).
-
-1. Run `setup-wrapper-lite-qemu.cmd` from the apmyx folder.
-2. Enter your Apple ID email, password, and the verification code when prompted.
-3. Wait for `Wrapper Lite is ready ... at http://127.0.0.1:12340`. You can close the window, the wrapper keeps running in the background.
-
-Setup runs Wrapper Lite in QEMU when **Windows Hypervisor Platform** is turned on in Windows Features. If it is off, or QEMU cannot start on your PC, setup switches to Docker instead and installs Docker Desktop if needed. Approve the administrator prompts, restart Windows if asked, then run setup again.
-
-After a restart, start it again with **Start Wrapper Lite** in **Settings -> Wrapper**, or run:
-
-```bat
-setup-wrapper-lite-qemu.cmd -Action Start
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-macos-build.lock
+python scripts/build_macos.py
 ```
 
-The launcher also supports `-Action Stop`, `-Action Login`, and `-Action Status`.
+输出为 `dist/apmyx.app`。构建阶段会下载 Python/Go/Rust 依赖及固定版本的 Wrapper
+客体包；客体包按上游清单验证大小和 SHA-256。构建机器需要网络和充足磁盘空间。
 
-## Wrapper Installation (MacOS)
+完整说明见 [BUILD-MACOS.md](BUILD-MACOS.md)。CI 的 macOS 15 arm64 runner 仅用于
+源码和 bridge 检查，不表示在本机以 macOS 27 Homebrew 工具打包的 App 支持 macOS 15。
 
-Works on Apple Silicon Macs. Intel Macs are not supported, use a hosted wrapper instead.
+## 验证状态
 
-### Step 1: Install QEMU
-```bash
-brew install qemu
+- 本地自动化测试：213 项通过，包含首次设置子进程回收和端口复用回归。
+- 已安装 App：隔离 PATH 下完成依赖审核、界面渲染、Wrapper 安装/启停、首次设置到邮箱提示及取消。
+- 实际下载：维护者已实测可下载；没有把这一结果扩大为所有音质、MV 和高级功能均已验收。
+- 尚未完成：另一台干净 Mac 验收、完整功能矩阵、公开二进制分发授权核对与正式公证。
+
+```sh
+QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
+python scripts/check_macos_app.py --guest
 ```
 
-### Step 2: Install and Sign In
-Enter your Apple ID email, password, and the verification code when prompted.
-```bash
-./setup-wrapper-lite-qemu.sh
-```
+测试及公开发布边界见 [验证记录](docs/VALIDATION.md)。
 
-### Step 3: Start apmyx
-```bash
-git clone https://github.com/rwnk-12/apmyx-gui.git
-cd apmyx-gui
-pip install -r requirements.txt
-python scripts/build_backends.py
-python src/main.py
-```
+## 账号数据与问题反馈
 
-After a restart, start the wrapper with **Start Wrapper Lite** in **Settings -> Wrapper**, or run `./setup-wrapper-lite-qemu.sh --action start`.
+配置和会话在 `~/Library/Application Support/apmyx/`，日志在 `~/Library/Logs/apmyx/`。
+`session/data.img` 属于个人登录会话，不应提交到仓库或随安装包发布。
+请勿在 Issues、日志附件或截图中提交密码、验证码、Token、API Key 或会话文件。
 
-## Wrapper Installation (Linux)
+macOS 构建问题请提交至 [本 fork Issues](https://github.com/EnderRayven/apmyx-gui-mac/issues)，
+并注明系统、架构、构建方式和复现步骤。
 
-Works on x86-64 and ARM64. Needs Python 3.8 or newer.
+## 许可证与上游
 
-```bash
-./setup-wrapper-lite-qemu.sh
-```
+项目沿用 [GPL-3.0](LICENSE)。原项目为 [rwnk-12/apmyx-gui](https://github.com/rwnk-12/apmyx-gui)，
+本次适配基于提交 [`0303ee0`](https://github.com/rwnk-12/apmyx-gui/commit/0303ee01727bb5e499b8a41b3dee996d2aada80c)。
+本项目与 Apple Inc. 无关联。
 
-Enter your Apple ID email, password, and the verification code when prompted. The wrapper uses KVM when `/dev/kvm` is available. The launcher also supports `--action start`, `stop`, `login`, and `status`.
-
----
-
-> To sign in again, run the launcher with `-Action Login` (Windows) or `--action login` (MacOS, Linux). Your Apple ID and password are never saved, only the wrapper session is.
-
----
-
-## Other Wrappers
-
-Choose your wrapper in **Settings -> Wrapper**.
-
-| Wrapper | Setup | Default endpoints |
-| --- | --- | --- |
-| Wrapper Lite (default) | `setup-wrapper-lite-qemu.cmd` / `.sh` | `http://127.0.0.1:12340` |
-| Wrapper v2 | Run [wrapper-v2](https://github.com/glomatico/wrapper-v2) yourself | `http://127.0.0.1:80`, TCP `127.0.0.1:10020` |
-| Legacy Wrapper | Run [wrapper](https://github.com/zhaarey/wrapper) yourself | Decrypt `127.0.0.1:10020`, M3U8 `127.0.0.1:20020` |
-
-For a hosted wrapper, select Wrapper Lite and enter its HTTPS URL and **Wrapper API Key** in settings. Local wrappers need neither.
-
-## Building from Source
-
-**Prerequisites:** Python 3.12, Go 1.23.1+, Rust, FFmpeg.
-
-```bash
-git clone https://github.com/rwnk-12/apmyx-gui.git
-cd apmyx-gui
-
-# Set up Python environment
-python -m venv venv
-source venv/bin/activate        # macOS/Linux
-# .\venv\Scripts\activate       # Windows
-pip install -r requirements.txt
-
-# Build the backends
-python scripts/build_backends.py
-
-# Run the app
-python src/main.py
-```
-
-Use `python scripts/build_backends.py --bundle` to build the standalone backend bridge.
-
-## Support
-
-For issues or questions, [open an issue on GitHub](https://github.com/rwnk-12/apmyx-gui/issues).
-
-## Credits & References
-
-- [WorldObservationLog/AppleMusicDecrypt](https://github.com/WorldObservationLog/AppleMusicDecrypt)
-- [WorldObservationLog/Wrapper](https://github.com/WorldObservationLog/wrapper)
-- [glomatico/gamdl](https://github.com/glomatico/gamdl)
-- [glomatico/wrapper-v2](https://github.com/glomatico/wrapper-v2)
-- [zhaarey/apple-music-downloader](https://github.com/zhaarey/apple-music-downloader)
-- [zhaarey/wrapper](https://github.com/zhaarey/wrapper)
-- [itouakirai/go-mp4tag](https://github.com/itouakirai/go-mp4tag)
+构建脚本使用的第三方组件各自保留其许可证和权利要求。公开分发自建二进制前，请核对
+[第三方组件说明](THIRD_PARTY_NOTICES.md)，准备对应版本所需的源码与声明，并核对相关服务条款和授权要求。

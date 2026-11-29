@@ -2,9 +2,10 @@ import hashlib
 import json
 import logging
 import time
+import sys
 
 from ..config import load_config
-from ..resources import app_dir
+from ..resources import data_dir as app_dir
 from ..workers import Worker
 
 SNOOZE = 24 * 60 * 60
@@ -33,6 +34,11 @@ def is_newer(latest, current):
 
 def pick_asset(assets):
     usable = [asset for asset in assets or [] if asset.get("browser_download_url")]
+    if sys.platform == "darwin":
+        usable = [asset for asset in usable
+                  if any(tag in asset["name"].lower() for tag in ("macos", "darwin", "mac-"))
+                  and any(tag in asset["name"].lower() for tag in ("arm64", "aarch64"))
+                  and asset["name"].lower().endswith((".dmg", ".zip"))]
     ranked = sorted(
         usable,
         key=lambda asset: (
@@ -44,7 +50,7 @@ def pick_asset(assets):
     )
     for asset in ranked:
         name = asset["name"].lower()
-        if name.endswith((".zip", ".exe")):
+        if name.endswith((".zip", ".exe", ".dmg")):
             digest = str(asset.get("digest") or "")
             return {
                 "name": asset["name"],

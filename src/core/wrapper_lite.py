@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .resources import app_dir
+from .resources import app_dir, data_dir, mac_bundle, tools_dir
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 started_by_app = False
@@ -17,6 +17,8 @@ def app_root() -> Path:
 
 
 def runtime_dir() -> Path:
+    if mac_bundle():
+        return data_dir() / "wrapper-runtime/wrapper-lite-qemu"
     return app_root() / "backend" / "wrapper-runtime" / "wrapper-lite-qemu"
 
 
@@ -31,6 +33,8 @@ def local_port(url: str):
 
 
 def installed() -> bool:
+    if mac_bundle():
+        return (runtime_dir() / "installed.json").is_file() and (mac_bundle() / "Helpers/wrapper-helper/wrapper-helper").is_file()
     launcher = "setup-qemu.ps1" if sys.platform == "win32" else "setup_qemu.py"
     return (runtime_dir() / "installed.json").is_file() and (app_root() / "scripts" / "wrappers" / launcher).is_file()
 
@@ -49,6 +53,14 @@ def running() -> bool:
 
 
 def command(action: str, port: int) -> list:
+    if mac_bundle():
+        command = [str(mac_bundle() / "Helpers/wrapper-helper/wrapper-helper"),
+                   "--action", action, "--http-port", str(port),
+                   "--runtime-dir", str(runtime_dir()),
+                   "--qemu-bin", str(tools_dir() / "qemu-system-x86_64")]
+        if action in ("install", "setup"):
+            command += ["--package", str(mac_bundle() / "Resources/wrapper/wrapper-lite.zip")]
+        return command
     root = app_root()
     if sys.platform == "win32":
         return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
@@ -59,9 +71,11 @@ def command(action: str, port: int) -> list:
 
 def run(action: str, port: int, timeout: int = 300):
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    if mac_bundle():
+        runtime_dir().mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile() as output:
         try:
-            result = subprocess.run(command(action, port), cwd=app_root(), stdin=subprocess.DEVNULL,
+            result = subprocess.run(command(action, port), cwd=runtime_dir() if mac_bundle() else app_root(), stdin=subprocess.DEVNULL,
                                     stdout=output, stderr=subprocess.STDOUT, timeout=timeout, creationflags=flags)
         except subprocess.TimeoutExpired:
             return False, f"Wrapper Lite did not {action} in time."

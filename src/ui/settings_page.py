@@ -26,6 +26,7 @@ from .settings_schema import (
 from core.bridge_client import request_for, run_request
 from core.config import STOREFRONT_BACKUP, config_path as default_config_path, sync_storefront
 from core import wrapper_control
+from core.resources import mac_bundle
 from core.workers import wrapper_pool
 from backend.router.common import DEFAULTS as WRAPPER_DEFAULTS, WRAPPERS, UNSUPPORTED, migrate_wrapper
 from backend.router.applemusicdecrypt.config import translate_settings as amd_settings, template as amd_template, VIDEO_TOKENS
@@ -677,6 +678,10 @@ class SettingsPage(QWidget):
                 self.lite_stop.clicked.connect(lambda: self._run_lite_action('stop'))
                 lite_layout.addWidget(self.lite_start)
                 lite_layout.addWidget(self.lite_stop)
+                self.lite_setup = QPushButton("Set Up / Sign In")
+                self.lite_setup.setVisible(bool(mac_bundle()))
+                self.lite_setup.clicked.connect(self._open_wrapper_setup)
+                lite_layout.addWidget(self.lite_setup)
                 lite_layout.addStretch()
                 lite_column.addLayout(lite_layout)
                 self.lite_hint = QLabel("Checking the wrapper...")
@@ -732,7 +737,7 @@ class SettingsPage(QWidget):
             self._lite_timer.start()
 
     def _detect_lite(self):
-        if getattr(self, '_lite_worker', None) is not None:
+        if self.lite_busy():
             return
         wrapper = self.widgets['wrapper'].currentData()
         settings = self._collect()
@@ -767,10 +772,36 @@ class SettingsPage(QWidget):
         wrapper_pool().start(task)
 
     def lite_busy(self):
-        return getattr(self, '_lite_worker', None) is not None
+        setup = getattr(self, '_setup_dialog', None)
+        return getattr(self, '_lite_worker', None) is not None or bool(setup and not setup._done)
+
+    def _open_wrapper_setup(self):
+        from core import wrapper_lite
+        from .wrapper_setup_dialog import WrapperSetupDialog
+        settings = self._collect()
+        port = wrapper_control.endpoint('applemusicdecrypt', settings)
+        if not port or self.widgets['wrapper'].currentData() != 'applemusicdecrypt':
+            return
+        if self.lite_busy():
+            dialog = getattr(self, '_setup_dialog', None)
+            if dialog:
+                dialog.raise_()
+                dialog.activateWindow()
+            return
+        dialog = WrapperSetupDialog(port, self)
+        self._setup_dialog = dialog
+        def completed(success):
+            if not self._closing:
+                self._update_lite_controls()
+                self.wrapper_state_changed.emit()
+        dialog.completed.connect(completed)
+        dialog.show()
 
     def begin_close(self):
         self._closing = True
+        setup = getattr(self, '_setup_dialog', None)
+        if setup and not setup._done:
+            setup.reject()
         timer = getattr(self, '_lite_timer', None)
         if timer is not None:
             timer.stop()
@@ -778,6 +809,7 @@ class SettingsPage(QWidget):
     def _apply_lite_state(self, state):
         self._lite_state = state
         self.lite_controls.setVisible(state.local)
+        self.lite_setup.setVisible(bool(mac_bundle()) and state.wrapper == 'applemusicdecrypt' and state.local)
         self.lite_start.setText(f"Start {state.label}")
         self.lite_stop.setText(f"Stop {state.label}")
         self.lite_hint.setText(state.message)
@@ -787,6 +819,10 @@ class SettingsPage(QWidget):
         self.lite_stop.setStyleSheet(lite_button_style('stop') if stopped else '')
 
     def _run_lite_action(self, action):
+        setup = getattr(self, '_setup_dialog', None)
+        if setup and not setup._done:
+            setup.raise_()
+            return
         wrapper = self.widgets['wrapper'].currentData()
         label = wrapper_control.LABELS.get(wrapper, 'Wrapper')
         if getattr(self, '_lite_worker', None) is not None:

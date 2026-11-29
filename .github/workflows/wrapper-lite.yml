@@ -9,6 +9,7 @@ on:
       - .github/workflows/wrapper-lite.yml
       - .github/ci/**
   pull_request:
+    branches: [master]
     paths:
       - scripts/wrappers/**
       - setup-wrapper-lite-qemu.*

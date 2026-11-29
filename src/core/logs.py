@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 
-from .resources import app_dir
+from .resources import data_dir as app_dir, mac_bundle
 
 SECRETS = [
     (re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), "<hidden-token>"),
@@ -17,6 +17,8 @@ SECRETS = [
 
 
 def log_dir():
+    if mac_bundle() and not __import__("os").environ.get("APMYX_DATA_DIR"):
+        return Path.home() / "Library/Logs/apmyx"
     return app_dir() / "logs"
 
 

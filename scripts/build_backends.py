@@ -32,6 +32,7 @@ def package_data(package):
 
 
 def main():
+    os.environ.setdefault("PYINSTALLER_CONFIG_DIR", str(ROOT / "build" / "pyinstaller-cache"))
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", action="store_true")
     args = parser.parse_args()

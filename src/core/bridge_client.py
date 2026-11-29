@@ -8,7 +8,7 @@ import tempfile
 import threading
 import uuid
 
-from .resources import resource_path
+from .resources import resource_path, mac_bundle
 
 from backend.router.common import BackendError, snapshot, terminate_tree
 from backend.shared.progress import PROGRESS_INTERVAL
@@ -19,6 +19,8 @@ def command():
     if getattr(sys, "frozen", False):
         name = "bridge.exe" if sys.platform == "win32" else "bridge"
         path = Path(resource_path("backend/bin/bridge")) / name
+        if mac_bundle():
+            path = mac_bundle() / "Helpers/bridge/bridge"
         if not path.is_file():
             raise BackendError(
                 "missing_dependency", "Bundled backend bridge is missing."

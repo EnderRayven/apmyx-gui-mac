@@ -88,11 +88,8 @@ class SignalHandlersFeatures:
 
     def _cleanup_legacy_pause_file(self):
         try:
-            if getattr(sys, 'frozen', False):
-                app_dir = os.path.dirname(sys.executable)
-            else:
-
-                app_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+            from core.resources import data_dir
+            app_dir = str(data_dir())
             
   
             persistence_dir = os.path.join(app_dir, 'persistence')

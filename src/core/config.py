@@ -2,7 +2,7 @@ import yaml
 
 from backend.shared.folders import upgrade_folders
 
-from .resources import app_dir
+from .resources import data_dir as app_dir
 
 
 STOREFRONT_BACKUP = "storefront-before-applemusicdecrypt"

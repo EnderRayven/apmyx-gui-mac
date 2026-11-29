@@ -170,11 +170,12 @@ class MainWindow(QMainWindow, UiSetupFeatures, LayoutAnimationFeatures, SearchFe
     def _restart_application(self):
         logging.info("Scheduling application restart...")
         executable = sys.executable
-        args = sys.argv
+        args = sys.argv[1:] if getattr(sys, 'frozen', False) else sys.argv
+        environment = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
         if sys.platform == "win32":
             subprocess.Popen([executable] + args, creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         else:
-            subprocess.Popen([executable] + args)
+            subprocess.Popen([executable] + args, env=environment)
         QApplication.instance().quit()
 
     def _show_restart_popup(self):
@@ -276,6 +277,17 @@ class MainWindow(QMainWindow, UiSetupFeatures, LayoutAnimationFeatures, SearchFe
             self._position_fetch_popup()
 
     def closeEvent(self, event):
+        setup = getattr(getattr(self, 'settings_page', None), '_setup_dialog', None)
+        if setup is not None and not setup._done:
+            event.ignore()
+            if not getattr(self, '_close_after_setup', False):
+                self._close_after_setup = True
+                setup.completed.connect(lambda success: QTimer.singleShot(0, self.close))
+            setup.reject()
+            if not setup._done:
+                setup.show()
+                setup.raise_()
+            return
         self.save_window_state()
         if self._is_shutting_down:
             event.accept()

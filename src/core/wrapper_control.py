@@ -15,6 +15,7 @@ import urllib.request
 import psutil
 
 from . import wrapper_lite
+from .resources import mac_bundle
 
 LABELS = {"applemusicdecrypt": "Wrapper Lite", "wrapper-v2": "Wrapper v2", "legacy": "Legacy wrapper"}
 CONTAINERS = {"applemusicdecrypt": "apmyx-wrapper-lite", "wrapper-v2": "apmyx-wrapper-v2", "legacy": "apmyx-legacy"}
@@ -165,7 +166,8 @@ def detect(wrapper, settings):
             state.running, state.detail, state.stop_plan = "qemu", "QEMU", ("launcher",)
         else:
             state.running, state.detail = "qemu", "QEMU, started outside this apmyx folder"
-            state.stop_plan = ("qmp", pid, monitor)
+            if not mac_bundle():
+                state.stop_plan = ("qmp", pid, monitor)
     elif port_open(port):
         state.running, state.detail = "other", "started outside apmyx"
     if state.running:
@@ -185,6 +187,8 @@ def detect(wrapper, settings):
     if wrapper == "applemusicdecrypt":
         script = "setup-wrapper-lite-qemu.cmd" if sys.platform == "win32" else "./setup-wrapper-lite-qemu.sh"
         state.message = f"{state.label} isn't set up yet. Run {script} once to install it and sign in."
+        if mac_bundle():
+            state.message = "Set up the included local Wrapper and sign in below. No extra installation is required."
     else:
         state.message = f"No {state.label} install was found. Start it the way you set it up, then press Check connection."
     if docker_found is None and docker_cli():

@@ -66,6 +66,7 @@ class UpdateTests(unittest.TestCase):
             with self.subTest(latest=latest, current=current):
                 self.assertEqual(updates.is_newer(latest, current), expected)
 
+    @patch.object(updates.sys, 'platform', 'win32')
     def test_windows_asset_and_digest_are_picked(self):
         assets = [
             {"name": "source.tar.gz", "browser_download_url": "u0", "size": 1},
@@ -142,7 +143,7 @@ class UpdateTests(unittest.TestCase):
         from ui.main_window.dialogs import UpdateDialog
 
         app = QApplication.instance() or QApplication([])
-        info = updates.release_info(release("v1.2.0", [{"name": "apmyx.zip", "browser_download_url": "u", "size": 3}]))
+        info = updates.release_info(release("v1.2.0", [{"name": "apmyx-macos-arm64.zip", "browser_download_url": "u", "size": 3}]))
         dialog = UpdateDialog(info, "1.1.0", MagicMock())
         self.assertFalse(dialog.download_btn.isHidden())
         dialog.skip_version()

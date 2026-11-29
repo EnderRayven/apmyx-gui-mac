@@ -5,6 +5,9 @@ __pycache__/
 dist/
 build/
 *.spec
+!packaging/macos/*.spec
+.venv/
+output/
 *.manifest
 *.log
 backend/**/bin/
@@ -23,3 +26,14 @@ AM-DL downloads/
 AM-DL-*downloads/
 local-only/
 backend/providers/wrapper/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.dmg
+*.app/
+*.img
+*.qcow2
+*.p12
+*.pfx
+cookies.txt

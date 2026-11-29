@@ -21,6 +21,10 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 REPOSITORY = SCRIPTS.parents[1]
 RUNTIME = REPOSITORY / "backend" / "wrapper-runtime" / "wrapper-lite-qemu"
+GUI = False
+QEMU_OVERRIDE = None
+OWN_PROCESS = False
+CHILDREN = {}
 REQUIRED = ("qemu/bin/qemu-system-x86_64", "qemu/bin/bios-256k.bin", "qemu/vmlinuz-lite-qemu",
             "qemu/lite-initramfs.cpio.gz", "qemu/data.img")
 
@@ -30,7 +34,23 @@ class SetupError(Exception):
 
 
 def status(message):
-    print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
+    if GUI:
+        print(json.dumps({"event": "status", "message": message}), flush=True)
+    else:
+        print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
+
+
+def prompt(kind, message, secret=False):
+    if not GUI:
+        return getpass.getpass(message) if secret else input(message)
+    print(json.dumps({"event": "prompt", "kind": kind, "message": message}), flush=True)
+    line = sys.stdin.readline()
+    if not line:
+        raise SetupError("Sign-in cancelled.")
+    answer = json.loads(line)
+    if answer.get("cancel"):
+        raise SetupError("Sign-in cancelled.")
+    return str(answer.get("value", ""))
 
 
 def platform_key():
@@ -131,12 +151,13 @@ def build_initramfs(original, init_script, destination):
 
 def install(local_package=None):
     manifest, package = source()
-    RUNTIME.mkdir(parents=True, exist_ok=True)
+    RUNTIME.mkdir(parents=True, exist_ok=True, mode=0o700)
     archive = RUNTIME / "package.zip"
     if local_package:
-        status("Using an unpinned local QEMU package. Its contents are not verified against source.json.")
+        if local_package.stat().st_size != package["size"] or hash_file(local_package) != package["sha256"]:
+            raise SetupError("The bundled Wrapper package failed SHA-256 verification.")
+        status("Preparing the verified, included Wrapper package...")
         shutil.copyfile(local_package, archive)
-        package = {"sha256": hash_file(archive)}
     else:
         download(package["url"], archive, package["sha256"], package["size"])
     status("Extracting the verified QEMU package...")
@@ -167,6 +188,10 @@ def acceleration(requested):
 
 
 def qemu_binary():
+    if QEMU_OVERRIDE:
+        if not QEMU_OVERRIDE.is_file() or not os.access(QEMU_OVERRIDE, os.X_OK):
+            raise SetupError("The included QEMU executable is missing or not executable.")
+        return QEMU_OVERRIDE, False
     if platform.system() != "Darwin":
         return RUNTIME / "package" / "qemu" / "bin" / "qemu-system-x86_64", True
     found = shutil.which("qemu-system-x86_64") or next(
@@ -179,6 +204,10 @@ def qemu_binary():
 
 def qemu_environment():
     environment = dict(os.environ)
+    if QEMU_OVERRIDE:
+        environment["QEMU_MODULE_DIR"] = str(QEMU_OVERRIDE.parent.parent / "lib/qemu")
+        environment["GIO_MODULE_DIR"] = str(QEMU_OVERRIDE.parent.parent / "lib/gio/modules")
+        return environment
     if not qemu_binary()[1]:
         return environment
     assets = RUNTIME / "package" / "qemu"
@@ -202,6 +231,8 @@ def qemu_arguments(http_port, monitor_port, accel, login=False, serial_port=None
         serial = f"tcp:127.0.0.1:{serial_port},server=on,wait=on"
     binary, bundled = qemu_binary()
     firmware = ["-L", str(assets / "bin")] if bundled else []
+    if QEMU_OVERRIDE:
+        firmware = ["-L", str(QEMU_OVERRIDE.parent.parent / "share/qemu")]
     return [
         str(binary), *firmware,
         "-accel", accel, "-cpu", "host" if accel == "kvm" else "max", "-m", "512", "-smp", "2",
@@ -224,6 +255,9 @@ def free_port(*taken):
 
 def assert_port_available(port):
     with socket.socket() as probe:
+        # Match QEMU's listener behavior: the service-to-login transition may
+        # reuse a port whose previous HTTP connections are still in TIME_WAIT.
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(("127.0.0.1", port))
         except OSError:
@@ -241,6 +275,8 @@ def running_process():
     if not state_path.is_file():
         return None
     state = json.loads(state_path.read_text(encoding="utf-8"))
+    if not alive(state["pid"]):
+        return None
     identity = process_identity(state["pid"])
     if not identity:
         return None
@@ -250,6 +286,7 @@ def running_process():
 
 
 def start(http_port, accel, login=False):
+    global OWN_PROCESS
     assert_port_available(http_port)
     monitor_port = free_port(http_port)
     serial_port = free_port(http_port, monitor_port)
@@ -258,21 +295,29 @@ def start(http_port, accel, login=False):
     with open(RUNTIME / f"{prefix}-host.log", "wb") as out, open(RUNTIME / f"{prefix}-error.log", "wb") as err:
         process = subprocess.Popen(arguments, env=qemu_environment(), stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, start_new_session=True)
+    CHILDREN[process.pid] = process
     time.sleep(0.2)
     (RUNTIME / "process.json").write_text(json.dumps({
         "pid": process.pid, "identity": process_identity(process.pid),
         "http_port": http_port, "monitor_port": monitor_port,
     }), encoding="utf-8")
     process.serial_port = serial_port
+    OWN_PROCESS = True
     return process
 
 
 def alive(pid):
+    child = CHILDREN.get(pid)
+    if child is not None:
+        # kill(pid, 0) also succeeds for an exited, unreaped child. poll() reaps
+        # QEMU before setup advances from its service boot to the login boot.
+        return child.poll() is None
     try:
         os.kill(pid, 0)
-        return True
     except ProcessLookupError:
         return False
+    result = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return result.returncode == 0 and bool(result.stdout.strip()) and not result.stdout.lstrip().startswith("Z")
 
 
 def monitor(port, command, arguments=None):
@@ -294,7 +339,7 @@ def monitor(port, command, arguments=None):
                     break
 
 
-def stop():
+def stop(timeout=90):
     state = running_process()
     if state:
         status("Shutting down the QEMU guest and saving its session...")
@@ -303,11 +348,12 @@ def stop():
         except (OSError, SetupError):
             if alive(state["pid"]):
                 raise
-        deadline = time.time() + 90
-        while alive(state["pid"]) and time.time() < deadline:
+        deadline = time.monotonic() + timeout
+        while alive(state["pid"]) and time.monotonic() < deadline:
             time.sleep(0.2)
         if alive(state["pid"]):
             raise SetupError("The guest did not shut down cleanly. QEMU was left running to preserve its session disk.")
+        CHILDREN.pop(state["pid"], None)
     (RUNTIME / "process.json").unlink(missing_ok=True)
 
 
@@ -363,8 +409,8 @@ def wait_ready(http_port, timeout=300):
 
 
 def login(http_port, accel):
-    username = input("Apple ID email: ").strip()
-    password = getpass.getpass("Apple ID password: ")
+    username = prompt("email", "Apple ID email: ").strip()
+    password = prompt("password", "Apple ID password: ", secret=True)
     if not username or re.search(r"[:\r\n]", username) or not password:
         raise SetupError("Enter a nonempty Apple ID and password.")
     if re.search(r"[\r\n]", password):
@@ -396,7 +442,7 @@ def login(http_port, accel):
                 if codes > 3:
                     raise SetupError("Apple verification did not complete. Rerun with --action login.")
                 status("Apple requested a verification code.")
-                code = input("Apple verification code: ").strip()
+                code = prompt("code", "Apple verification code: ").strip()
                 if not re.fullmatch(r"\d{6}", code):
                     raise SetupError("Enter the six-digit Apple verification code.")
                 connection.sendall(f"{code}\n".encode("ascii"))
@@ -417,18 +463,29 @@ def login(http_port, accel):
 
 
 def main():
+    global RUNTIME, SCRIPTS, GUI, QEMU_OVERRIDE
     parser = argparse.ArgumentParser(description="Wrapper Lite QEMU launcher for macOS and Linux.")
     parser.add_argument("--action", choices=("setup", "install", "start", "stop", "login", "status"), default="setup")
     parser.add_argument("--http-port", type=int, default=12340)
     parser.add_argument("--accel", choices=("auto", "kvm", "tcg"), default="auto")
     parser.add_argument("--package", type=Path, help="install this locally built package zip instead of the pinned download")
+    parser.add_argument("--runtime-dir", type=Path)
+    parser.add_argument("--resource-dir", type=Path)
+    parser.add_argument("--qemu-bin", type=Path)
+    parser.add_argument("--gui", action="store_true", help="JSON progress and credential prompts over standard IO")
     args = parser.parse_args()
+    GUI = args.gui
+    if args.runtime_dir:
+        RUNTIME = args.runtime_dir.expanduser().resolve()
+    if args.resource_dir:
+        SCRIPTS = args.resource_dir.resolve()
+    QEMU_OVERRIDE = args.qemu_bin.resolve() if args.qemu_bin else None
     if not 1 <= args.http_port <= 65535:
         parser.error("--http-port must be between 1 and 65535")
     port_given = "--http-port" in sys.argv
     import fcntl
 
-    RUNTIME.mkdir(parents=True, exist_ok=True)
+    RUNTIME.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock = open(RUNTIME / ".setup.lock", "w")
     try:
         try:
@@ -483,7 +540,12 @@ def main():
             print("Select Wrapper Lite in GUI Settings > Wrapper.")
         print("Use this launcher with --action start, stop, login, or status next time.")
         return 0
-    except (SetupError, OSError, KeyboardInterrupt) as exc:
+    except (SetupError, OSError, ValueError, KeyboardInterrupt) as exc:
+        if GUI and OWN_PROCESS:
+            try:
+                stop()
+            except (SetupError, OSError):
+                status("The guest is still saving its session. Check Wrapper status before restarting.")
         print(f"Setup failed: {exc or 'interrupted'}", file=sys.stderr)
         return 1
     finally:
@@ -492,4 +554,7 @@ def main():
 
 if __name__ == "__main__":
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    def interrupted(signum, frame):
+        raise KeyboardInterrupt("Sign-in cancelled.")
+    signal.signal(signal.SIGTERM, interrupted)
     sys.exit(main())

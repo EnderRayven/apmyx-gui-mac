@@ -1,0 +1,97 @@
+name: macOS source checks
+
+on:
+  push:
+    branches: [macos]
+  pull_request:
+    branches: [macos]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    name: macOS arm64 source and bridge
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-macos-build.lock
+            backend/runtime-requirements.txt
+            backend/providers/gamdl/pyproject.toml
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: backend/providers/legacy/go.mod
+          cache: false
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = arm64
+      - name: Build dependencies
+        run: |
+          brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          python -m pip install -r requirements-macos-build.lock
+      - name: Build backend bridge
+        run: python scripts/build_backends.py --bundle
+      - name: Test suite
+        run: python -m unittest discover -s tests -v
+      - name: Frozen bridge smoke check
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          executable = Path('backend/bin/bridge/bridge').resolve()
+          for wrapper, settings in (
+              ('applemusicdecrypt', {'applemusicdecrypt-url': 'http://127.0.0.1:1'}),
+              ('legacy', {'decrypt-m3u8-port': '127.0.0.1:1', 'get-m3u8-port': '127.0.0.1:2'}),
+              ('wrapper-v2', {'wrapper-v2-url': 'http://127.0.0.1:1', 'wrapper-v2-decrypt-port': 2}),
+          ):
+              request = {'version': 1, 'request_id': 'source-ci', 'operation': 'status',
+                         'wrapper': wrapper, 'settings': {'wrapper': wrapper, **settings}}
+              result = subprocess.run([str(executable)], input=json.dumps(request),
+                                      capture_output=True, text=True, timeout=120)
+              events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
+              assert events and events[-1]['event'] == 'complete', result.stdout + result.stderr
+              assert any(event.get('code') == 'wrapper_unavailable' for event in events), events
+              print(wrapper, 'offline protocol passed')
+          PY
+      - name: Source GUI smoke check
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          with tempfile.TemporaryDirectory() as folder:
+              (Path(folder) / 'config.yaml').write_text('check-updates: false\n')
+              env = {**os.environ, 'APMYX_DATA_DIR': folder}
+              process = subprocess.Popen([sys.executable, 'src/main.py'], env=env,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+              try:
+                  time.sleep(10)
+                  assert process.poll() is None, 'GUI exited during startup'
+              finally:
+                  process.terminate()
+                  output, _ = process.communicate(timeout=20)
+              print(output[-3000:])
+              assert 'Traceback' not in output, output
+          PY

@@ -16,7 +16,7 @@ from core.config import sync_storefront
 from ui.main_window import MainWindow
 from ui.main_window.dialogs import UpdateDialog 
 from core.config import config_path, upgrade_config
-from core.resources import app_dir
+from core.resources import app_dir, tools_dir, mac_bundle
 from core.logs import log_unhandled, setup_file_logging
 
 
@@ -103,8 +103,8 @@ DARK_STYLESHEET = f"""
 """
 
 VERSION = "1.1.1"
-REPO_OWNER = "rwnk-12"
-REPO_NAME = "apmyx-gui"
+REPO_OWNER = "EnderRayven"
+REPO_NAME = "apmyx-gui-mac"
 RELEASES_URL = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases"
 
 def resource_path(relative_path):
@@ -187,7 +187,7 @@ def final_cleanup():
 atexit.register(final_cleanup)
 
 if __name__ == "__main__":
-    tools = app_dir() / "tools"
+    tools = tools_dir()
     if tools.is_dir():
         os.environ["PATH"] = str(tools) + os.pathsep + os.environ.get("PATH", "")
 
@@ -203,7 +203,7 @@ if __name__ == "__main__":
     app.setOrganizationName("rwnk-12")
     app.setApplicationName("apmyx-gui")
     
-    icon_path = resource_path('src/assets/icon.ico')
+    icon_path = resource_path('src/assets/apmyx-macos-rounded.png' if sys.platform == 'darwin' else 'src/assets/icon.ico')
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))
         logging.info(f"Application icon set from {icon_path}")
@@ -230,6 +230,22 @@ if __name__ == "__main__":
 
     window = MainWindow(controller)
     window.show()
+
+    if os.environ.get("APMYX_SMOKE_SCREENSHOT"):
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(2500, lambda: window.grab().save(os.environ["APMYX_SMOKE_SCREENSHOT"]))
+
+    if mac_bundle():
+        from PyQt6.QtCore import QTimer
+        from core import wrapper_lite
+        def start_local_wrapper():
+            settings = window.settings_page._collect()
+            if settings.get('wrapper', 'applemusicdecrypt') == 'applemusicdecrypt' and wrapper_lite.local_port(settings.get('applemusicdecrypt-url', 'http://127.0.0.1:12340')):
+                if not wrapper_lite.installed():
+                    window.settings_page._open_wrapper_setup()
+                else:
+                    window.settings_page._run_lite_action('start')
+        QTimer.singleShot(1200, start_local_wrapper)
     
     def handle_update(release):
         UpdateDialog(release, VERSION, controller.session, window).exec()

@@ -1,11 +1,13 @@
 import gzip
 import hashlib
+import json
 import os
 from pathlib import Path
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -20,6 +22,53 @@ class WrapperLiteQemuPosixTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.root = Path(self.folder.name)
+
+    def test_setup_reaps_its_shutdown_child_before_entering_login(self):
+        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
+        self.addCleanup(child.wait)
+        self.addCleanup(lambda: child.poll() is None and child.kill())
+        # Keep the Popen object alive, just as main() does during first setup.
+        state = {'pid': child.pid, 'identity': setup_qemu.process_identity(child.pid),
+                 'http_port': 12340, 'monitor_port': 23451}
+        (self.root / 'process.json').write_text(json.dumps(state))
+        with patch.object(setup_qemu, 'RUNTIME', self.root), \
+             patch.object(setup_qemu, 'CHILDREN', {child.pid: child}), \
+             patch.object(setup_qemu, 'monitor', side_effect=lambda *args: child.terminate()):
+            setup_qemu.stop(timeout=3)
+            self.assertIsNotNone(child.returncode)
+            self.assertFalse((self.root / 'process.json').exists())
+
+    def test_stale_state_for_exited_child_does_not_raise_identity_mismatch(self):
+        child = subprocess.Popen([sys.executable, '-c', 'pass'])
+        self.addCleanup(child.wait)
+        (self.root / 'process.json').write_text(json.dumps({'pid': child.pid, 'identity': 'original identity'}))
+        time.sleep(0.2)
+        with patch.object(setup_qemu, 'RUNTIME', self.root), \
+             patch.object(setup_qemu, 'CHILDREN', {child.pid: child}):
+            self.assertIsNone(setup_qemu.running_process())
+            self.assertIsNotNone(child.returncode)
+
+    def test_external_zombie_is_stopped_without_reusing_its_pid(self):
+        result = subprocess.CompletedProcess([], 0, stdout='Z\n')
+        with patch('os.kill'), patch('subprocess.run', return_value=result), \
+             patch.object(setup_qemu, 'CHILDREN', {}):
+            self.assertFalse(setup_qemu.alive(12345))
+
+    def test_port_probe_allows_recently_closed_listener_but_rejects_live_one(self):
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(('127.0.0.1', 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        with self.assertRaisesRegex(setup_qemu.SetupError, 'already in use'):
+            setup_qemu.assert_port_available(port)
+        client = socket.create_connection(('127.0.0.1', port))
+        server, _ = listener.accept()
+        server.close()
+        client.close()
+        listener.close()
+        setup_qemu.assert_port_available(port)
 
     def test_platforms_map_to_pinned_upstream_packages(self):
         cases = {
